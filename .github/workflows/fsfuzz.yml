@@ -1,0 +1,59 @@
+name: r2-fsfuzz
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        default: "150"
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 220
+    strategy:
+      fail-fast: false
+      matrix:
+        fs: [ext2, btrfs, xfs, apfs, ntfs, hfsplus, hfs, squashfs, udf, ubifs, ufs, jfs, reiserfs, iso9660, fat, minix, bfs, sfs, tar, zip]
+    env:
+      FS: ${{ matrix.fs }}
+      MINUTES: ${{ github.event.inputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld squashfs-tools dosfstools genisoimage zip util-linux e2fsprogs > /dev/null
+      - name: build r2 (asan+fuzzer-no-link)
+        run: |
+          git clone -q --depth 1 https://github.com/radareorg/radare2 r2src
+          cd r2src && git log --oneline -1 | tee ../r2rev.txt
+          export CC=clang CFLAGS="-fsanitize=address,fuzzer-no-link -g -O1 -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address"
+          ./configure --prefix=$HOME/r2 > ../cfg.log 2>&1
+          make -j4 > ../build.log 2>&1 || (tail -50 ../build.log; exit 1)
+          make install > /dev/null 2>&1
+      - name: harness
+        run: |
+          export PKG_CONFIG_PATH=$HOME/r2/lib/pkgconfig
+          clang -fsanitize=address,fuzzer -g -O1 fsfuzz.c $(pkg-config --cflags --libs r_fs r_io r_util) -Wl,-rpath,$HOME/r2/lib -o fsfuzz
+      - name: seeds
+        run: |
+          mkdir -p corpus gen
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/radareorg/radare2-testbins tb
+          cd tb && git sparse-checkout set fs > /dev/null 2>&1 && cd ..
+          bash seeds.sh "$FS" tb/fs corpus
+          ls -la corpus | head -30
+      - name: fuzz
+        run: |
+          mkdir -p crashes
+          export R2FS_TYPE=$FS ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
+          secs=$((MINUTES*60))
+          ./fsfuzz -fork=4 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$secs -max_len=1048576 -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
+          tail -20 fuzz.log
+          ls crashes | head -50
+          grep -h "ERROR: AddressSanitizer\|SUMMARY:" fuzz.log fuzz-*.log 2>/dev/null | sort | uniq -c | sort -rn | head -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fs-${{ matrix.fs }}
+          path: |
+            crashes/
+            fuzz.log
+            fuzz-*.log
+            r2rev.txt
+          retention-days: 14
