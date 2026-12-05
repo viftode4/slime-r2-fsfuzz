@@ -1,0 +1,45 @@
+name: r2-fs-triage
+on:
+  workflow_dispatch:
+jobs:
+  triage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld > /dev/null
+      - name: build r2 HEAD (asan)
+        run: |
+          git clone -q --depth 1 https://github.com/radareorg/radare2 r2src
+          cd r2src && git log --oneline -1 | tee ../r2rev.txt
+          export CC=clang CFLAGS="-fsanitize=address,fuzzer-no-link -g -O1 -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address"
+          ./configure --prefix=$HOME/r2 > ../cfg.log 2>&1
+          make -j4 > ../build.log 2>&1 || (tail -50 ../build.log; exit 1)
+          make install > /dev/null 2>&1
+      - name: harness
+        run: |
+          export PKG_CONFIG_PATH=$HOME/r2/lib/pkgconfig
+          clang -fsanitize=address,fuzzer -g -O1 fsfuzz.c $(pkg-config --cflags --libs r_fs r_io r_util) -Wl,-rpath,$HOME/r2/lib -o fsfuzz
+      - name: replay
+        run: |
+          mkdir -p out
+          export ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1:symbolize=1
+          for d in triage/*/; do
+            fs=$(basename "$d")
+            for f in "$d"*; do
+              b=$(basename "$f")
+              R2FS_TYPE=$fs timeout -s KILL 45 ./fsfuzz -timeout=30 -rss_limit_mb=2560 "$f" > "out/$fs.$b.log" 2>&1
+              echo "$? $fs $b $(stat -c %s "$f")" >> out/rc.txt
+            done
+          done
+          python3 sig.py out > out/summary.txt
+          cat out/summary.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: triage
+          path: |
+            out/
+            r2rev.txt
+          retention-days: 14
