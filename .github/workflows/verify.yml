@@ -8,6 +8,8 @@ on:
         default: master
       fs:
         default: ntfs
+      opt:
+        default: '-O1'
       tests:
         default: test/db/cmd/cmd_fs_ntfs test/db/cmd/cmd_fs test/db/tools/rafs2
 jobs:
@@ -19,6 +21,7 @@ jobs:
       REF: ${{ inputs.ref }}
       FSLIST: ${{ inputs.fs }}
       TESTS: ${{ inputs.tests }}
+      OPT: ${{ inputs.opt }}
     steps:
       - uses: actions/checkout@v4
       - name: deps
@@ -27,7 +30,7 @@ jobs:
         run: |
           git clone -q --depth 1 -b "$REF" "https://github.com/$REPO" r2src
           cd r2src && git log --oneline -1 | tee ../r2rev.txt
-          export CC=clang CFLAGS="-fsanitize=address,fuzzer-no-link -g -O1 -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address"
+          export CC=clang CFLAGS="-fsanitize=address,fuzzer-no-link -g $OPT -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address"
           ./configure --prefix=$HOME/r2 > ../cfg.log 2>&1
           make -j4 > ../build.log 2>&1 || (tail -50 ../build.log; exit 1)
           make install > /dev/null 2>&1
