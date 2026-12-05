@@ -29,8 +29,8 @@ jobs:
             fs=$(basename "$d")
             for f in "$d"*; do
               b=$(basename "$f")
-              R2FS_TYPE=$fs timeout -s KILL 45 ./fsfuzz -timeout=30 -rss_limit_mb=2560 "$f" > "out/$fs.$b.log" 2>&1
-              echo "$? $fs $b $(stat -c %s "$f")" >> out/rc.txt
+              R2FS_TYPE=$fs timeout -s KILL 45 ./fsfuzz -timeout=30 -rss_limit_mb=2560 "$f" > "out/$fs.$b.log" 2>&1 && rc=0 || rc=$?
+              echo "$rc $fs $b $(stat -c %s "$f")" >> out/rc.txt
             done
           done
           python3 sig.py out > out/summary.txt
