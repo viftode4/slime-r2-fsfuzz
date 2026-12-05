@@ -4,6 +4,8 @@ on:
     inputs:
       minutes:
         default: "150"
+      fslist:
+        default: '["ext2","btrfs","xfs","apfs","ntfs","hfsplus","hfs","squashfs","udf","ubifs","ufs","jfs","reiserfs","iso9660","fat","minix","bfs","sfs","tar","zip"]'
 jobs:
   fuzz:
     runs-on: ubuntu-24.04
@@ -11,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fs: [ext2, btrfs, xfs, apfs, ntfs, hfsplus, hfs, squashfs, udf, ubifs, ufs, jfs, reiserfs, iso9660, fat, minix, bfs, sfs, tar, zip]
+        fs: ${{ fromJSON(github.event.inputs.fslist) }}
     env:
       FS: ${{ matrix.fs }}
       MINUTES: ${{ github.event.inputs.minutes }}
@@ -20,7 +22,7 @@ jobs:
       - name: free disk
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL; df -h / | tail -1
       - name: deps
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld squashfs-tools dosfstools genisoimage zip util-linux e2fsprogs > /dev/null
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld squashfs-tools dosfstools genisoimage zip util-linux e2fsprogs btrfs-progs jfsutils cpio > /dev/null
       - name: build r2 (asan+fuzzer-no-link)
         run: |
           git clone -q --depth 1 https://github.com/radareorg/radare2 r2src
