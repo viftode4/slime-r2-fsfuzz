@@ -17,6 +17,8 @@ jobs:
       MINUTES: ${{ github.event.inputs.minutes }}
     steps:
       - uses: actions/checkout@v4
+      - name: free disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL; df -h / | tail -1
       - name: deps
         run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld squashfs-tools dosfstools genisoimage zip util-linux e2fsprogs > /dev/null
       - name: build r2 (asan+fuzzer-no-link)
