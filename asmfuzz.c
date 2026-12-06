@@ -26,7 +26,7 @@ int LLVMFuzzerTestOneInput(const ut8 *d, size_t n) {
 		if (ac) r_asm_code_free (ac);
 	} else if (mode == 1) {
 		r_core_cmd0 (core, "aei; aeim; aeip");
-		r_anal_esil_parse (core->anal->esil, t);
+		r_core_cmdf (core, "ae %s", t);
 		r_core_cmd0 (core, "aei-");
 	} else {
 		r_core_cmd0 (core, "o malloc://64");
