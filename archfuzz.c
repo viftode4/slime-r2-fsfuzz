@@ -64,6 +64,15 @@ int LLVMFuzzerTestOneInput(const ut8 *d, size_t n) {
 			r_anal_op_init (&sop);
 			r = r_asm_disassemble (core->rasm, &sop, eb, (int)l);
 			if (r > (int)l) fprintf (stderr, "SIZEGT-ASM %s bits=%d r=%d len=%d\n", a, bits, r, (int)l);
+			if (r > 0 && sop.mnemonic && l == tl) {
+				// round trip (diffparse): feed the disassembly text to the assembler; only crashes matter
+				char *txt = strdup (sop.mnemonic);
+				RAsmCode *ac = r_asm_assemble (core->rasm, txt);
+				if (ac) {
+					r_asm_code_free (ac);
+				}
+				free (txt);
+			}
 			r_anal_op_fini (&sop);
 			free (eb);
 		}
