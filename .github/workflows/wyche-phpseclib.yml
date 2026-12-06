@@ -1,0 +1,28 @@
+name: wycheproof-phpseclib
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gmp, bcmath, openssl
+          tools: composer
+      - name: fetch
+        run: |
+          git clone -q --depth 1 https://github.com/C2SP/wycheproof wy
+          composer require phpseclib/phpseclib:dev-master -q --no-interaction
+          git -C vendor/phpseclib/phpseclib log --oneline -1 2>/dev/null || true
+          php -v | head -1
+      - name: run
+        run: php wyche.php wy/testvectors_v1 2>&1 | tee wy.out | tail -120
+      - name: run (no openssl, no gmp)
+        run: php -n -d extension=bcmath wyche.php wy/testvectors_v1 2>&1 | tee wy-pure.out | tail -60 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wy
+          path: wy*.out
