@@ -23,7 +23,7 @@ jobs:
         run: |
           export PKG_CONFIG_PATH=$HOME/r2/lib/pkgconfig
           gcc -O1 -g archdiff.c $(pkg-config --cflags --libs r_core) -Wl,-rpath,$HOME/r2/lib -o archdiff
-          timeout 3000 ./archdiff $N > diff.out 2> diff.err || true
+          export LD_LIBRARY_PATH=$HOME/r2/lib; timeout 3000 ./archdiff $N > diff.out 2> diff.err || true
           grep -c . diff.out; grep '^PAIR' diff.out | awk '{print}' | sort -t= -k5 | head -80
       - uses: actions/upload-artifact@v4
         if: always()
