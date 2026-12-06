@@ -39,7 +39,7 @@ jobs:
           export ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
           secs=$((MINUTES*60))
           # shard: each shard fuzzes every arch (arch byte random) with its own seed
-          ./archfuzz -fork=4 -seed=$RANDOM -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$secs -max_len=512 -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
+          ./archfuzz -fork=4 -seed=$RANDOM -detect_leaks=0 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$secs -max_len=512 -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
           tail -20 fuzz.log
           ls crashes | head -50
           grep -h "ERROR: AddressSanitizer\|SUMMARY:" fuzz.log fuzz-*.log 2>/dev/null | sort | uniq -c | sort -rn | head -40
