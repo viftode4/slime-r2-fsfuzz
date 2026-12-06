@@ -17,6 +17,7 @@ jobs:
     env:
       FS: ${{ matrix.fs }}
       MINUTES: ${{ github.event.inputs.minutes }}
+      MAXLEN: ${{ matrix.fs == 'btrfs' && 4194304 || 1048576 }}
     steps:
       - uses: actions/checkout@v4
       - name: free disk
@@ -47,7 +48,7 @@ jobs:
           mkdir -p crashes
           export R2FS_TYPE=$FS ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
           secs=$((MINUTES*60))
-          ./fsfuzz -fork=4 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$secs -max_len=1048576 -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
+          ./fsfuzz -fork=4 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$secs -max_len=${MAXLEN:-1048576} -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
           tail -20 fuzz.log
           ls crashes | head -50
           grep -h "ERROR: AddressSanitizer\|SUMMARY:" fuzz.log fuzz-*.log 2>/dev/null | sort | uniq -c | sort -rn | head -40

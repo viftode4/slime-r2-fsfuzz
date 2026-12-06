@@ -21,7 +21,9 @@ squashfs) mkdir -p d/s && echo hello > d/a && echo x > d/s/b && ln -sf a d/l && 
 minix) truncate -s 256K $out/g.img && mkfs.minix $out/g.img > /dev/null; truncate -s 256K $out/g3.img && mkfs.minix -3 $out/g3.img > /dev/null || true ;;
 tar) mkdir -p d/s && echo hello > d/a && echo x > d/s/b && tar cf $out/g.tar d && tar --format=gnu -cf $out/g2.tar d && tar --format=pax -cf $out/g3.tar d ;;
 zip) mkdir -p d/s && echo hello > d/a && echo x > d/s/b && zip -qr $out/g.zip d && zip -qr0 $out/g0.zip d ;;
-btrfs) cp_m $tb/btrfs*.img $tb/btrfs*/* ;;
+btrfs) cp_m $tb/btrfs*.img $tb/btrfs*/*
+      mkdir -p bd/s && echo hello > bd/a && head -c 20000 /dev/urandom > bd/big && echo x > bd/s/b && ln -sf a bd/l
+      for o in "" "--csum xxhash"; do n=$(echo "$o" | tr -dc a-z); truncate -s 20M gb.img && mkfs.btrfs -q -M -f $o -r bd gb.img > /dev/null 2>&1 && head -c 4194304 gb.img > $out/gb$n.img; done ;;
 ufs|ufs2) cp_m $tb/ufs*.img $tb/ufs*/* $tb/*.ufs ;;
 jfs) cp_m $tb/jfs*.img $tb/jfs*/*; truncate -s 16M $out/g.img && mkfs.jfs -q $out/g.img > /dev/null 2>&1 || true ;;
 cpio) mkdir -p d/s && echo hello > d/a && echo x > d/s/b && (cd d && find . | cpio -o -H newc > ../$out/g.cpio 2>/dev/null; find . | cpio -o -H odc > ../$out/g2.cpio 2>/dev/null; find . | cpio -o > ../$out/g3.cpio 2>/dev/null) ;;
