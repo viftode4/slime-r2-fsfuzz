@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <string.h>
+#include <stdint.h>
 
 static const char *fstype;
 static char path[64];
@@ -77,4 +79,60 @@ int LLVMFuzzerTestOneInput(const ut8 *data, size_t size) {
 	r_fs_free (fs);
 	r_io_free (io);
 	return 0;
+}
+
+// ---- btrfs: re-fix CRC32C after mutation so mutated images get past the checksum gates ----
+size_t LLVMFuzzerMutate(uint8_t *Data, size_t Size, size_t MaxSize);
+static uint32_t crc32c_tab[256];
+static void crc32c_init(void) {
+	for (uint32_t i = 0; i < 256; i++) {
+		uint32_t c = i;
+		for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0x82F63B78u & (0u - (c & 1)));
+		crc32c_tab[i] = c;
+	}
+}
+static void btrfs_fix_block(uint8_t *p, size_t len) {
+	uint32_t c = 0xFFFFFFFFu;
+	for (size_t i = 32; i < len; i++) c = crc32c_tab[(c ^ p[i]) & 0xFF] ^ (c >> 8);
+	c = ~c;
+	p[0] = c; p[1] = c >> 8; p[2] = c >> 16; p[3] = c >> 24;
+}
+void btrfs_fix_all(uint8_t *d, size_t n) {
+	if (!crc32c_tab[1]) crc32c_init ();
+	const size_t SB = 0x10000;
+	if (n < SB + 4096) return;
+	uint8_t *sb = d + SB;
+	uint32_t ns = sb[148] | sb[149] << 8 | sb[150] << 16 | (uint32_t)sb[151] << 24;
+	if (ns < 4096 || ns > 65536 || (ns & (ns - 1))) ns = 16384;
+	btrfs_fix_block (sb, 4096);
+	for (size_t off = 0; off + ns <= n; off += 4096) {
+		if (off >= SB && off < SB + 4096) continue;
+		if (off % ns && off % 4096) continue;
+		if (!memcmp (d + off + 32, sb + 32, 16) && off >= 4096 * 2) btrfs_fix_block (d + off, ns);
+	}
+}
+size_t LLVMFuzzerCustomMutator(uint8_t *Data, size_t Size, size_t MaxSize, unsigned int Seed) {
+	if (fstype && !strcmp (fstype, "btrfs") && Size > 0x11000) {
+		// aim mutations at real metadata blocks (superblock + tree nodes), not the empty 4MB
+		uint8_t *sb = Data + 0x10000;
+		uint32_t ns = sb[148] | sb[149] << 8 | sb[150] << 16 | (uint32_t)sb[151] << 24;
+		if (ns < 4096 || ns > 65536 || (ns & (ns - 1))) ns = 4096;
+		size_t cand[512]; int nc = 0;
+		cand[nc++] = 0x10000;
+		for (size_t off = 0x20000; off + ns <= Size && nc < 512; off += 4096) {
+			if (!memcmp (Data + off + 32, sb + 32, 16)) cand[nc++] = off;
+		}
+		if ((Seed & 3) != 0) {
+			size_t o = cand[(Seed >> 2) % nc];
+			size_t len = o == 0x10000 ? 4096 : ns;
+			// bias toward the used head of the block
+			LLVMFuzzerMutate (Data + o + 32, len - 32 > 256 ? 256 : len - 32, len - 32);
+			btrfs_fix_all (Data, Size);
+			return Size;
+		}
+		size_t n = LLVMFuzzerMutate (Data, Size, MaxSize);
+		btrfs_fix_all (Data, n);
+		return n;
+	}
+	return LLVMFuzzerMutate (Data, Size, MaxSize);
 }
