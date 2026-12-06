@@ -20,7 +20,7 @@ int LLVMFuzzerTestOneInput(const ut8 *d, size_t n) {
 	r_core_cmd0 (core, "e asm.cpu=");
 	int mode = d[3] % 3;
 	char *t = r_str_ndup ((const char *)d + 4, n - 4);
-	for (char *p = t; *p; p++) if (*p == '\n' || *p == ';' && mode == 2) *p = ' ';
+	for (char *p = t; *p; p++) if (*p == '\n' || (mode && strchr ("`;|><@~$!#&\"'\\", *p))) *p = ' '; /* modes 1,2: keep text a plain operand, no command-injection into r2 shell */
 	if (mode == 0) {
 		RAsmCode *ac = r_asm_assemble (core->rasm, t);
 		if (ac) r_asm_code_free (ac);
