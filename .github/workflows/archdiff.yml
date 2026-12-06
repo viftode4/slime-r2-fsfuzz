@@ -1,0 +1,35 @@
+name: r2-archdiff
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        default: "20000"
+jobs:
+  diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: build r2 (release)
+        run: |
+          git clone -q --depth 1 https://github.com/radareorg/radare2 r2src
+          cd r2src && git log --oneline -1 | tee ../r2rev.txt
+          ./configure --prefix=$HOME/r2 > ../cfg.log 2>&1
+          make -j4 > ../build.log 2>&1 || (tail -50 ../build.log; exit 1)
+          make install > /dev/null 2>&1
+      - name: run
+        env:
+          N: ${{ github.event.inputs.n }}
+        run: |
+          export PKG_CONFIG_PATH=$HOME/r2/lib/pkgconfig
+          gcc -O1 -g archdiff.c $(pkg-config --cflags --libs r_core) -Wl,-rpath,$HOME/r2/lib -o archdiff
+          timeout 3000 ./archdiff $N > diff.out 2> diff.err || true
+          grep -c . diff.out; grep '^PAIR' diff.out | awk '{print}' | sort -t= -k5 | head -80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: archdiff
+          path: |
+            diff.out
+            diff.err
+            r2rev.txt
