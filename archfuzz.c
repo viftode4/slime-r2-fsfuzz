@@ -47,6 +47,27 @@ int LLVMFuzzerTestOneInput(const ut8 *d, size_t n) {
 	r_core_cmd0 (core, "e asm.cpu=");
 	r_core_cmd0 (core, "e esil.stack.depth=64");
 	d += 3; n -= 3;
+	// qlab's check (5): decode from an exactly-sized heap buffer so ASan sees any read past the end
+	{
+		size_t tl = n < 16 ? n : 16;
+		for (size_t l = tl; l >= 1 && l + 2 >= tl; l--) {
+			ut8 *eb = malloc (l);
+			memcpy (eb, d, l);
+			RAnalOp aop;
+			memset (&aop, 0, sizeof (aop));
+			r_anal_op_init (&aop);
+			int r = r_anal_op (core->anal, &aop, 0x1000, eb, (int)l, R_ARCH_OP_MASK_ALL);
+			if (r > (int)l) fprintf (stderr, "SIZEGT %s bits=%d r=%d len=%d\n", a, bits, r, (int)l);
+			r_anal_op_fini (&aop);
+			RAnalOp sop;
+			memset (&sop, 0, sizeof (sop));
+			r_anal_op_init (&sop);
+			r = r_asm_disassemble (core->rasm, &sop, eb, (int)l);
+			if (r > (int)l) fprintf (stderr, "SIZEGT-ASM %s bits=%d r=%d len=%d\n", a, bits, r, (int)l);
+			r_anal_op_fini (&sop);
+			free (eb);
+		}
+	}
 	r_core_cmdf (core, "o malloc://%d", (int)n);
 	r_io_write_at (core->io, 0, d, n);
 	r_core_cmd0 (core, "s 0");
