@@ -1,0 +1,55 @@
+name: r2-archfuzz
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        default: "90"
+      shards:
+        default: '["a","b","c","d","e","f"]'
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event.inputs.shards) }}
+    env:
+      MINUTES: ${{ github.event.inputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld > /dev/null
+      - name: build r2 (asan+fuzzer-no-link)
+        run: |
+          git clone -q --depth 1 https://github.com/radareorg/radare2 r2src
+          cd r2src && git log --oneline -1 | tee ../r2rev.txt
+          export CC=clang CFLAGS="-fsanitize=address,fuzzer-no-link -g -O1 -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address"
+          ./configure --prefix=$HOME/r2 > ../cfg.log 2>&1
+          make -j4 > ../build.log 2>&1 || (tail -50 ../build.log; exit 1)
+          make install > /dev/null 2>&1
+      - name: harness
+        run: |
+          export PKG_CONFIG_PATH=$HOME/r2/lib/pkgconfig
+          clang -fsanitize=address,fuzzer -g -O1 archfuzz.c $(pkg-config --cflags --libs r_core) -Wl,-rpath,$HOME/r2/lib -o archfuzz
+      - name: fuzz
+        run: |
+          mkdir -p corpus crashes
+          head -c 64 /dev/urandom > corpus/s0; printf '\x00\x00\x00\x90\x90\x90\x90\x90\x90\x90' > corpus/s1
+          export ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1
+          secs=$((MINUTES*60))
+          # shard: each shard fuzzes every arch (arch byte random) with its own seed
+          ./archfuzz -fork=4 -seed=$RANDOM -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=$secs -max_len=512 -timeout=20 -rss_limit_mb=2560 -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
+          tail -20 fuzz.log
+          ls crashes | head -50
+          grep -h "ERROR: AddressSanitizer\|SUMMARY:" fuzz.log fuzz-*.log 2>/dev/null | sort | uniq -c | sort -rn | head -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arch-${{ matrix.shard }}
+          path: |
+            crashes/
+            fuzz.log
+            fuzz-*.log
+            r2rev.txt
+          retention-days: 14
