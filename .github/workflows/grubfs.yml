@@ -32,7 +32,15 @@ jobs:
           # target the fstest binary only: `make all` also runs help2man on every
           # tool to build man pages, and it chokes on the ASan binaries (run
           # 47716685777: "help2man: can't get --help info from grub-mkrelpath").
-          make -j1 CC=afl-clang-fast TARGET_CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" TARGET_CFLAGS="-g -O1 -fno-omit-frame-pointer" grub-fstest > ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
+          # grub-core/lib/gnulib is vendored as an old-style recursive-make
+          # subdir (SUBDIRS in Makefile.am): it's only built when making the
+          # full `all` target, which recurses into it. Building grub-fstest
+          # directly skips that recursion, so libgnu.a never gets built
+          # (run 47718708213: "No rule to make target
+          # 'grub-core/lib/gnulib/libgnu.a', needed by 'grub-fstest'").
+          # Build it explicitly first.
+          make -j1 -C grub-core/lib/gnulib CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" libgnu.a > ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
+          make -j1 CC=afl-clang-fast TARGET_CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" TARGET_CFLAGS="-g -O1 -fno-omit-frame-pointer" grub-fstest >> ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
           ls -la grub-fstest || find . -name 'grub-fstest*' | head
       - name: seeds
         run: |
