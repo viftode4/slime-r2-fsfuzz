@@ -15,6 +15,7 @@ case $fs in
  nilfs2) dd if=/dev/zero of=$img bs=1M count=16 2>/dev/null; mkfs.nilfs2 -q $img >/dev/null;;
  exfat) dd if=/dev/zero of=$img bs=1M count=$size 2>/dev/null; mkfs.exfat $img >/dev/null;;
  fat) dd if=/dev/zero of=$img bs=1M count=$size 2>/dev/null; mkfs.vfat $img >/dev/null;;
+ erofs) mkdir $mnt/s; mkdir $mnt/s/dir; echo hello > $mnt/s/hello.txt; seq 1 3000 > $mnt/s/dir/big.txt; for i in 1 2 3 4; do echo f$i > $mnt/s/dir/file_$i; done; mkfs.erofs $img $mnt/s >/dev/null 2>&1; exit 0;;
  squash4) mkdir $mnt/s; mkdir $mnt/s/dir; echo hello > $mnt/s/hello.txt; seq 1 3000 > $mnt/s/dir/big.txt; ln -s hello.txt $mnt/s/lnk; mksquashfs $mnt/s $img -quiet -noappend >/dev/null; exit 0;;
  iso9660) mkdir $mnt/s; mkdir $mnt/s/dir; echo hello > $mnt/s/hello.txt; seq 1 3000 > $mnt/s/dir/big.txt; genisoimage -R -J -o $img $mnt/s >/dev/null 2>&1; exit 0;;
 esac

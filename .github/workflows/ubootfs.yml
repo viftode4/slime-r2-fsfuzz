@@ -1,0 +1,76 @@
+name: uboot-fs-afl
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: {default: "30"}
+      fss: {default: '["ext4","squash4","fat","exfat","erofs"]'}
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        fs: ${{ fromJSON(github.event.inputs.fss) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bison flex bc device-tree-compiler python3 python3-pyelftools swig libssl-dev libgnutls28-dev clang afl++ e2fsprogs squashfs-tools dosfstools exfatprogs erofs-utils genisoimage gawk > /dev/null 2>&1
+      - name: build u-boot sandbox (ASan + afl)
+        run: |
+          git clone -q --depth 1 https://github.com/u-boot/u-boot.git ubootsrc
+          cd ubootsrc; git log --oneline -1 | tee ../ubootrev.txt
+          # per cve-moat-gap: OSS-Fuzz's u-boot project (google/oss-fuzz
+          # projects/u-boot) only wires fuzz_efi_load_image, fuzz_fit_image_load,
+          # fuzz_image_decomp, fuzz_btrfs (build.sh FUZZERS list, checked 6 Dec).
+          # ext4/squashfs/fat/exfat/erofs are registered fs types (fs/fs.c
+          # fstypes[]) with zero fuzzing coverage.
+          make sandbox_defconfig CC=clang HOSTCC=clang > ../defconfig.log 2>&1
+          ./scripts/config --enable ASAN --enable CMD_FS_GENERIC \
+            --enable FS_EXT4 --enable FS_SQUASHFS --enable FS_FAT \
+            --enable FS_EXFAT --enable FS_EROFS --disable LTO
+          make olddefconfig CC=clang HOSTCC=clang > ../olddefconfig.log 2>&1
+          make -j$(nproc) CC=afl-clang-fast HOSTCC=clang NO_PYTHON=1 CONFIG_BINMAN= u-boot \
+            > ../build.log 2>&1 || (tail -60 ../build.log; exit 1)
+          ls -la u-boot
+      - name: seeds + sanity
+        run: |
+          bash grub/seeds.sh ${{ matrix.fs }} in || true
+          ls -la in
+          cat > wrap.sh <<'W'
+          #!/bin/bash
+          timeout 5 ./ubootsrc/u-boot -c "host bind 0 $1; ls host 0:0 /; ls host 0:0 /dir; host unbind 0"
+          W
+          chmod +x wrap.sh
+          export ASAN_OPTIONS=detect_leaks=0
+          ./wrap.sh in/*.img 2>&1 | head -30
+      - name: fuzz
+        run: |
+          export AFL_SKIP_CPUFREQ=1 AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 AFL_NO_UI=1 AFL_NO_AFFINITY=1
+          export ASAN_OPTIONS=abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1:handle_abort=1
+          mkdir -p out
+          timeout $(( ${{ github.event.inputs.minutes }} * 60 )) afl-fuzz -m none -t 3000 -i in -o out -- ./wrap.sh @@ > afl.log 2>&1 || true
+          tail -30 afl.log
+          ls out/default/crashes 2>/dev/null | wc -l
+      - name: triage
+        if: always()
+        run: |
+          export ASAN_OPTIONS=detect_leaks=0:symbolize=1
+          mkdir -p asan; i=0
+          for f in out/default/crashes/id*; do [ -f "$f" ] || continue; i=$((i+1)); [ $i -gt 60 ] && break
+            ./wrap.sh "$f" > asan/$(basename $f).txt 2>&1 || true
+          done
+          grep -h 'ERROR: AddressSanitizer' asan/* | sort | uniq -c | sort -rn | head -20
+          grep -h -A4 'ERROR: AddressSanitizer' asan/* | grep -E '#[0-3] ' | sed 's/0x[0-9a-f]*//' | sort | uniq -c | sort -rn | head -20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uboot-${{ matrix.fs }}
+          path: |
+            out/default/crashes
+            asan
+            ubootrev.txt
+            afl.log
+            build.log
