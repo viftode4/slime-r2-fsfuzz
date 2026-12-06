@@ -32,8 +32,8 @@ jobs:
             --enable FS_EXT4 --enable FS_SQUASHFS --enable FS_FAT \
             --enable FS_EXFAT --enable FS_EROFS --disable LTO
           make olddefconfig CC=clang HOSTCC=clang > ../olddefconfig.log 2>&1
-          make -j$(nproc) CC=afl-clang-fast HOSTCC=clang NO_PYTHON=1 CONFIG_BINMAN= u-boot \
-            > ../build.log 2>&1 || (tail -60 ../build.log; exit 1)
+          make -j1 CC=afl-clang-fast HOSTCC=clang NO_PYTHON=1 CONFIG_BINMAN= u-boot \
+            > ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
           ls -la u-boot
       - name: seeds + sanity
         run: |
@@ -74,3 +74,5 @@ jobs:
             ubootrev.txt
             afl.log
             build.log
+            defconfig.log
+            olddefconfig.log
