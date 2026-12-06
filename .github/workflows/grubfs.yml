@@ -29,7 +29,10 @@ jobs:
           export AFL_USE_ASAN=1 AFL_LLVM_INSTRUMENT=CLASSIC
           # instrument only at build time, via make var overrides, so configure's
           # feature-detection compiler stays plain.
-          make -j4 CC=afl-clang-fast TARGET_CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" TARGET_CFLAGS="-g -O1 -fno-omit-frame-pointer" > ../build.log 2>&1 || (tail -60 ../build.log; exit 1)
+          # target the fstest binary only: `make all` also runs help2man on every
+          # tool to build man pages, and it chokes on the ASan binaries (run
+          # 47716685777: "help2man: can't get --help info from grub-mkrelpath").
+          make -j4 CC=afl-clang-fast TARGET_CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" TARGET_CFLAGS="-g -O1 -fno-omit-frame-pointer" grub-fstest > ../build.log 2>&1 || (tail -60 ../build.log; exit 1)
           ls -la grub-fstest || find . -name 'grub-fstest*' | head
       - name: seeds
         run: |
