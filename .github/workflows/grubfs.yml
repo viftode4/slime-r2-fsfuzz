@@ -23,9 +23,13 @@ jobs:
           git clone -q --depth 1 https://git.savannah.gnu.org/git/grub.git grubsrc
           cd grubsrc; git log --oneline -1 | tee ../grubrev.txt
           ./bootstrap > ../boot.log 2>&1 || (tail -30 ../boot.log; exit 1)
+          # configure with plain clang first: afl-clang-fast under ASan fails GRUB's
+          # own "target compiler working" freestanding-link check (run 47716016307).
+          ./configure CC=clang HOST_CC=clang BUILD_CC=clang TARGET_CC=clang --with-platform=emu --disable-werror --disable-grub-mkfont --disable-nls --disable-libzfs --disable-device-mapper > ../cfg.log 2>&1 || (tail -40 ../cfg.log; exit 1)
           export AFL_USE_ASAN=1 AFL_LLVM_INSTRUMENT=CLASSIC
-          ./configure CC=afl-clang-fast HOST_CC=afl-clang-fast BUILD_CC=afl-clang-fast TARGET_CC=afl-clang-fast --with-platform=emu --disable-werror --disable-grub-mkfont --disable-nls --disable-libzfs --disable-device-mapper > ../cfg.log 2>&1 || (tail -30 ../cfg.log; exit 1)
-          make -j4 > ../build.log 2>&1 || (tail -40 ../build.log; exit 1)
+          # instrument only at build time, via make var overrides, so configure's
+          # feature-detection compiler stays plain.
+          make -j4 CC=afl-clang-fast TARGET_CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" TARGET_CFLAGS="-g -O1 -fno-omit-frame-pointer" > ../build.log 2>&1 || (tail -60 ../build.log; exit 1)
           ls -la grub-fstest || find . -name 'grub-fstest*' | head
       - name: seeds
         run: |
