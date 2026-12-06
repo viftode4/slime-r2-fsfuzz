@@ -1,0 +1,70 @@
+name: grub-fs-afl
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: {default: "40"}
+      fss: {default: '["ntfs","reiserfs","hfsplus","xfs","btrfs","f2fs","squash4","jfs","nilfs2","exfat","ext4","iso9660"]'}
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        fs: ${{ fromJSON(github.event.inputs.fss) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bison flex gettext autopoint autoconf automake libtool pkg-config gawk help2man texinfo python3 rsync clang llvm lld afl++ libfreetype-dev libfuse3-dev liblzma-dev ntfs-3g reiserfsprogs hfsprogs hfsplus xfsprogs btrfs-progs f2fs-tools jfsutils nilfs-tools exfatprogs dosfstools squashfs-tools genisoimage e2fsprogs > /dev/null 2>&1 || sudo apt-get install -y bison flex gettext autopoint autoconf automake libtool pkg-config gawk help2man texinfo python3 rsync clang afl++ libfreetype-dev liblzma-dev ntfs-3g reiserfsprogs xfsprogs btrfs-progs f2fs-tools jfsutils nilfs-tools exfatprogs dosfstools squashfs-tools genisoimage e2fsprogs 2>&1 | tail -5
+      - name: build grub-fstest (ASan + afl)
+        run: |
+          git clone -q --depth 1 https://git.savannah.gnu.org/git/grub.git grubsrc
+          cd grubsrc; git log --oneline -1 | tee ../grubrev.txt
+          ./bootstrap > ../boot.log 2>&1 || (tail -30 ../boot.log; exit 1)
+          export AFL_USE_ASAN=1 AFL_LLVM_INSTRUMENT=CLASSIC
+          ./configure CC=afl-clang-fast HOST_CC=afl-clang-fast BUILD_CC=afl-clang-fast TARGET_CC=afl-clang-fast --with-platform=emu --disable-werror --disable-grub-mkfont --disable-nls --disable-libzfs --disable-device-mapper > ../cfg.log 2>&1 || (tail -30 ../cfg.log; exit 1)
+          make -j4 > ../build.log 2>&1 || (tail -40 ../build.log; exit 1)
+          ls -la grub-fstest || find . -name 'grub-fstest*' | head
+      - name: seeds
+        run: |
+          ./grub/seeds.sh ${{ matrix.fs }} in || true
+          ls -la in
+      - name: sanity
+        run: |
+          cd grubsrc; export ASAN_OPTIONS=detect_leaks=0
+          ./grub-fstest ../in/*.img ls -l / 2>&1 | head -20; ./grub-fstest ../in/*.img cat /hello.txt 2>&1 | head -5
+      - name: fuzz
+        run: |
+          cd grubsrc
+          export AFL_SKIP_CPUFREQ=1 AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 AFL_NO_UI=1 AFL_NO_AFFINITY=1
+          export ASAN_OPTIONS=abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1:handle_abort=1
+          cat > ../wrap.sh <<'W'
+          #!/bin/bash
+          exec timeout 5 ./grub-fstest "$1" ls -l / /dir
+          W
+          # run fstest directly with @@ ; commands: list and read
+          mkdir -p ../out
+          timeout $(( ${{ github.event.inputs.minutes }} * 60 )) afl-fuzz -m none -t 2000 -i ../in -o ../out -- ./grub-fstest @@ ls -l /dir > ../afl.log 2>&1 || true
+          tail -30 ../afl.log
+          ls ../out/default/crashes 2>/dev/null | wc -l
+      - name: triage
+        if: always()
+        run: |
+          cd grubsrc; export ASAN_OPTIONS=detect_leaks=0:symbolize=1
+          mkdir -p ../asan; i=0
+          for f in ../out/default/crashes/id*; do [ -f "$f" ] || continue; i=$((i+1)); [ $i -gt 60 ] && break
+            ./grub-fstest "$f" ls -l /dir > ../asan/$(basename $f).txt 2>&1 || true
+          done
+          grep -h 'ERROR: AddressSanitizer' ../asan/* | sort | uniq -c | sort -rn | head -20
+          grep -h -A4 'ERROR: AddressSanitizer' ../asan/* | grep -E '#[0-3] ' | sed 's/0x[0-9a-f]*//' | sort | uniq -c | sort -rn | head -20
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grub-${{ matrix.fs }}
+          path: |
+            out/default/crashes
+            asan
+            grubrev.txt
+            afl.log
