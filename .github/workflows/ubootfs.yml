@@ -30,7 +30,15 @@ jobs:
           make sandbox_defconfig CC=clang HOSTCC=clang > ../defconfig.log 2>&1
           ./scripts/config --enable ASAN --enable CMD_FS_GENERIC \
             --enable FS_EXT4 --enable FS_SQUASHFS --enable FS_FAT \
-            --enable FS_EXFAT --enable FS_EROFS --disable LTO
+            --enable FS_EXFAT --enable FS_EROFS --disable LTO \
+            --disable UNIT_TEST
+          # sandbox_defconfig links in test/ (incl. test/fdt_overlay's
+          # compiled-in overlay blobs) via CONFIG_UNIT_TEST; building it
+          # isn't needed for fs fuzzing and its dtc/cpp invocation breaks
+          # under afl-clang-fast's wrapper quoting (run 47719567866:
+          # "clang: error: no such file or directory:
+          # '"-DMBEDTLS_CONFIG_FILE=...\""'"). Disabling it upstream of the
+          # actual bug instead of chasing the wrapper quirk.
           make olddefconfig CC=clang HOSTCC=clang > ../olddefconfig.log 2>&1
           make -j1 CC=afl-clang-fast HOSTCC=clang NO_PYTHON=1 CONFIG_BINMAN= u-boot \
             > ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
