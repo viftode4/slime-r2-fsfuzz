@@ -31,7 +31,7 @@ jobs:
           ./scripts/config --enable ASAN --enable CMD_FS_GENERIC \
             --enable FS_EXT4 --enable FS_SQUASHFS --enable FS_FAT \
             --enable FS_EXFAT --enable FS_EROFS --disable LTO \
-            --disable UNIT_TEST
+            --disable UNIT_TEST --disable CMD_UPL --disable UPL --disable CMD_UBIFS --disable FS_UBIFS --disable UBIFS_SILENCE
           # sandbox_defconfig links in test/ (incl. test/fdt_overlay's
           # compiled-in overlay blobs) via CONFIG_UNIT_TEST; building it
           # isn't needed for fs fuzzing and its dtc/cpp invocation breaks
