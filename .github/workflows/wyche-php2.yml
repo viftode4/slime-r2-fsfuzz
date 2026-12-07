@@ -1,0 +1,25 @@
+name: wycheproof-php2
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gmp, bcmath, openssl, mbstring
+          tools: composer
+      - name: fetch
+        run: |
+          git clone -q --depth 1 https://github.com/C2SP/wycheproof wy
+          composer require paragonie/sodium_compat simplito/elliptic-php -q --no-interaction
+          composer show 2>/dev/null | grep -E "sodium_compat|elliptic"
+      - name: run (pure PHP, no sodium ext)
+        run: php -n -d extension=gmp -d extension=bcmath -d extension=mbstring -d extension=openssl wyche2.php wy/testvectors_v1 2>&1 | tee wy2.out | tail -150
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wy2
+          path: wy2.out
