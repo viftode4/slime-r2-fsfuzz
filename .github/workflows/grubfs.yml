@@ -39,7 +39,12 @@ jobs:
           # (run 47718708213: "No rule to make target
           # 'grub-core/lib/gnulib/libgnu.a', needed by 'grub-fstest'").
           # Build it explicitly first.
-          make -j1 -C grub-core/lib/gnulib CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" libgnu.a > ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
+          # target `all`, not `libgnu.a` directly: automake only runs
+          # BUILT_SOURCES (gnulib's generated replacement headers, e.g.
+          # fcntl.h defining O_SEARCH) ahead of `all`, not ahead of a single
+          # named target (run 47719563070: "use of undeclared identifier
+          # 'O_SEARCH'" because the system fcntl.h was picked up instead).
+          make -j1 -C grub-core/lib/gnulib CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" all > ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
           make -j1 CC=afl-clang-fast TARGET_CC=afl-clang-fast CFLAGS="-g -O1 -fno-omit-frame-pointer" TARGET_CFLAGS="-g -O1 -fno-omit-frame-pointer" grub-fstest >> ../build.log 2>&1 || (grep -n -B2 -A15 -i "error" ../build.log | head -150; echo ---TAIL---; tail -150 ../build.log; exit 1)
           ls -la grub-fstest || find . -name 'grub-fstest*' | head
       - name: seeds
