@@ -27,8 +27,7 @@ RUN apt-get update && \
     wget \
     gcc \
     g++ \
-    python \
-    python-dev \
+    python3 \
     cmake \
     ninja-build
 
@@ -43,7 +42,7 @@ RUN wget https://sourceforge.net/projects/boost/files/boost/1.70.0/boost_1_70_0.
     rm -rf boost_1_70_0
 
 # Build gflags/glog/gtest from source so we use libc++ and avoid incompatibilities with the std::string ABI breaking changes
-RUN sudo apt-get purge libgflags-dev
+RUN sudo apt-get purge -y libgflags-dev || true
 
 RUN wget https://github.com/gflags/gflags/archive/v2.2.2.tar.gz && \
     tar xzf v2.2.2.tar.gz && \
@@ -161,7 +160,7 @@ RUN apt-get install -y \
     libunwind8-dev
 
 # Install patchelf so we can fix path to libunwind
-RUN apt-get install patchelf
+RUN apt-get install -y patchelf
 
 # Fetch source and copy over files
 RUN git clone --depth 1 https://github.com/facebook/proxygen.git proxygen
