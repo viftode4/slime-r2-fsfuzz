@@ -31,15 +31,8 @@ RUN apt-get update && \
     cmake \
     ninja-build
 
-# Install and build boost from source so we can have it use libc++
-RUN wget https://sourceforge.net/projects/boost/files/boost/1.70.0/boost_1_70_0.tar.gz && \
-    tar xzf boost_1_70_0.tar.gz && \
-    cd boost_1_70_0 && \
-    ./bootstrap.sh --with-toolset=clang && \
-    ./b2 clean && \
-    ./b2 toolset=clang cxxflags="-stdlib=libc++" linkflags="-stdlib=libc++" -j$(nproc) install && \
-    cd .. && \
-    rm -rf boost_1_70_0
+# Boost 1.70 from source fails under clang 22 (boost/move nothrow traits); use the distro boost instead.
+RUN apt-get install -y libboost-all-dev
 
 # Build gflags/glog/gtest from source so we use libc++ and avoid incompatibilities with the std::string ABI breaking changes
 RUN sudo apt-get purge -y libgflags-dev || true
