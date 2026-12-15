@@ -1,0 +1,43 @@
+name: hpack
+on:
+  push:
+    branches: [vis-hpack-1]
+  workflow_dispatch:
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: build proxygen with the HPACK harness (ASan, OSS-Fuzz helper)
+        run: |
+          set -x
+          git clone -q --depth 1 https://github.com/google/oss-fuzz.git oss-fuzz
+          cp -r proxygen-hpack oss-fuzz/projects/vis-proxygen-hpack
+          python3 -m pip install -q pyyaml
+          cd oss-fuzz
+          df -h / | tail -1
+          timeout 3600 python3 infra/helper.py build_image --no-pull vis-proxygen-hpack > /tmp/image.log 2>&1; echo "image exit $?"; tail -5 /tmp/image.log
+          timeout 4800 python3 infra/helper.py build_fuzzers --sanitizer address vis-proxygen-hpack > /tmp/build.log 2>&1; echo "build exit $?"; tail -60 /tmp/build.log
+          ls -la build/out/vis-proxygen-hpack || true
+      - name: run the harness (ASan, 20 min)
+        if: success()
+        run: |
+          cd oss-fuzz
+          OUT=build/out/vis-proxygen-hpack
+          ls $OUT
+          test -x $OUT/hpack_stateful_fuzz || { echo "no harness binary"; exit 1; }
+          mkdir -p corpus
+          timeout 1500 $OUT/hpack_stateful_fuzz -max_total_time=1200 -timeout=20 -rss_limit_mb=4096 -artifact_prefix=$PWD/corpus/ corpus > /tmp/run.log 2>&1; echo "run exit $?"
+          tail -40 /tmp/run.log
+          ls -la corpus | head -20
+      - name: upload crashes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpack-artifacts
+          path: |
+            oss-fuzz/corpus
+            /tmp/run.log
+            /tmp/build.log
+          if-no-files-found: ignore

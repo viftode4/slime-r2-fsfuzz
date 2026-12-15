@@ -1,0 +1,32 @@
+#!/bin/bash -eu
+# Made by SLIME. OSS-Fuzz build for proxygen plus SLIME's stateful HPACK harness.
+# Upstream proxygen/fuzzers ships only CMake helpers and no harness sources, so
+# the harness is added here, as a fuzzer target that links the HPACK codec.
+echo "" > ./proxygen/httpclient/samples/CMakeLists.txt
+echo "" > ./proxygen/httpserver/tests/CMakeLists.txt
+echo "" > ./proxygen/lib/http/structuredheaders/test/CMakeLists.txt
+echo "" > ./proxygen/httpserver/filters/tests/CMakeLists.txt
+echo "" > ./proxygen/lib/http/session/test/CMakeLists.txt
+echo "" > ./proxygen/lib/http/codec/compress/test/CMakeLists.txt
+echo "" > ./proxygen/lib/services/test/CMakeLists.txt
+
+cd proxygen
+
+export LDFLAGS="-lunwind"
+mkdir -p $OUT/lib
+cp /usr/lib/x86_64-linux-gnu/libunwind.so.8 $OUT/lib/
+
+cp "$SRC/hpack_stateful_fuzz.cpp" ./fuzzers/hpack_stateful_fuzz.cpp
+cat >> ./fuzzers/CMakeLists.txt <<'CMAKE_EOF'
+proxygen_add_fuzzer(
+  TARGET hpack_stateful_fuzz
+  SOURCES hpack_stateful_fuzz.cpp
+  DEPENDS proxygen_http_codec_compress_hpack
+  INCLUDES ${CMAKE_SOURCE_DIR}
+)
+CMAKE_EOF
+
+./build.sh -m --no-install-dependencies --build-for-fuzzing
+
+find ./_build/proxygen/fuzzers -type f -executable -exec patchelf --set-rpath '$ORIGIN/lib' {} \;
+find ./_build/proxygen/fuzzers -type f -executable -exec cp {} $OUT/ \;
