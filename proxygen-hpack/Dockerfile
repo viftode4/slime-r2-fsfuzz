@@ -103,10 +103,10 @@ RUN wget https://github.com/fmtlib/fmt/archive/6.0.0.tar.gz && \
     cd fmt-6.0.0 && \
     export CC=clang && \
     export CXX=clang++ && \
-    export CXXFLAGS="-stdlib=libc++" && \
+    export CXXFLAGS="-stdlib=libc++ -std=c++17" && \
     mkdir build && \
     cd build && \
-    cmake .. && \
+    cmake -DFMT_TEST=OFF .. && \
     make -j$(nproc) && \
     sudo make install && \
     cd ../.. && \
