@@ -18,7 +18,7 @@ jobs:
           cd oss-fuzz
           df -h / | tail -1
           timeout 3600 python3 infra/helper.py build_image --no-pull vis-proxygen-hpack > /tmp/image.log 2>&1 || { echo "image failed"; tail -120 /tmp/image.log; exit 1; }
-          timeout 4800 python3 infra/helper.py build_fuzzers --sanitizer address vis-proxygen-hpack > /tmp/build.log 2>&1; echo "build exit $?"; tail -60 /tmp/build.log
+          timeout 4800 python3 infra/helper.py build_fuzzers --sanitizer address vis-proxygen-hpack > /tmp/build.log 2>&1 || { echo "fuzzer build failed"; grep -n -E "error|Error|No such|undefined" /tmp/build.log | head -60; tail -150 /tmp/build.log; exit 1; }; echo "build ok"
           ls -la build/out/vis-proxygen-hpack || true
       - name: run the harness (ASan, 20 min)
         if: success()
