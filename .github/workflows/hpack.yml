@@ -62,7 +62,7 @@ jobs:
         run: |
           cd oss-fuzz
           mkdir -p prev && gh run download 49731993336 -R ${{ github.repository }} -n hpack-artifacts -D prev
-          mkdir -p corpus && (cp -r prev/oss-fuzz/corpus/. corpus/ 2>/dev/null || cp -r prev/corpus/. corpus/ 2>/dev/null || true)
+          mkdir -p corpus; CD=$(find prev -type d -path "*oss-fuzz/corpus" | head -1); echo "corpus dir: $CD"; cp -r "$CD"/. corpus/; test -n "$(ls corpus)" || { echo "empty corpus"; exit 1; }; ls corpus | wc -l
           ls corpus | wc -l
           OUT=build/out/vis-proxygen-hpack
           LLVM_PROFILE_FILE=/tmp/cov.profraw $OUT/hpack_stateful_fuzz -runs=0 corpus > /tmp/cov-run.log 2>&1 || true
