@@ -31,7 +31,8 @@ proxygen_add_fuzzer(
 )
 CMAKE_EOF
 
-./build.sh -m --no-install-dependencies --build-for-fuzzing
+# -t: skip unit tests. QmuxFramerTest fails to link (static libc++ vs folly exception tracer); fuzzers do not need it.
+./build.sh -m -t --no-install-dependencies --build-for-fuzzing
 
 find ./_build/proxygen/fuzzers -type f -executable -exec patchelf --set-rpath '$ORIGIN/lib' {} \;
 find ./_build/proxygen/fuzzers -type f -executable -exec cp {} $OUT/ \;
