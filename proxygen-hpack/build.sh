@@ -31,11 +31,6 @@ proxygen_add_fuzzer(
 )
 CMAKE_EOF
 
-# FindCares uses find_library(cares) and find_path(ares.h); make both explicit for CMake.
-export CMAKE_LIBRARY_PATH=/usr/local/lib:/usr/lib/x86_64-linux-gnu
-export CMAKE_INCLUDE_PATH=/usr/include
-{ ls -la /usr/local/lib/libcares.so /usr/lib/x86_64-linux-gnu/libcares.so* /usr/include/ares.h; dpkg -L libc-ares-dev | grep -E 'so|ares.h'; } 2>&1 | sed 's/^/CARESDIAG: /' || true
-
 ./build.sh -m --no-install-dependencies --build-for-fuzzing
 
 find ./_build/proxygen/fuzzers -type f -executable -exec patchelf --set-rpath '$ORIGIN/lib' {} \;

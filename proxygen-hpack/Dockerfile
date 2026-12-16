@@ -144,10 +144,11 @@ RUN apt-get install -y \
 # Install patchelf so we can fix path to libunwind
 RUN apt-get install -y patchelf
 
-# proxygen's FindCares uses find_library(cares); make libcares visible under a plain name
-RUN ls -la /usr/lib/x86_64-linux-gnu/libcares* /usr/include/ares.h; \
-    f=$(ls /usr/lib/x86_64-linux-gnu/libcares.so* | head -1); \
-    ln -sf "$(readlink -f "$f")" /usr/local/lib/libcares.so; ldconfig; ls -la /usr/local/lib/libcares.so
+# Upstream build uses USE_STATIC_DEPS_ON_UNIX, so FindCares needs libcares.a; Ubuntu ships only .so.
+RUN git clone --depth 1 https://github.com/c-ares/c-ares.git /tmp/c-ares && \
+    cmake -S /tmp/c-ares -B /tmp/c-ares/build -DCARES_STATIC=ON -DCARES_SHARED=OFF -DCARES_BUILD_TESTS=OFF -DCARES_BUILD_TOOLS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX=/usr/local && \
+    cmake --build /tmp/c-ares/build -j"$(nproc)" && \
+    cmake --install /tmp/c-ares/build && ls -la /usr/local/lib/libcares* /usr/local/include/ares.h && rm -rf /tmp/c-ares
 
 # Fetch source and copy over files
 RUN git clone --depth 1 https://github.com/facebook/proxygen.git proxygen
