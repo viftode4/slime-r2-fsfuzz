@@ -10,6 +10,11 @@ echo "" > ./proxygen/lib/http/session/test/CMakeLists.txt
 echo "" > ./proxygen/lib/http/codec/compress/test/CMakeLists.txt
 echo "" > ./proxygen/lib/services/test/CMakeLists.txt
 
+# Upstream HEAD (15 Dec) no longer ships build/deps/github_hashes/facebook/wangle-rev.txt, which
+# build.sh reads unconditionally. Pin the last wangle commit recorded for it (3e1659d era).
+mkdir -p build/deps/github_hashes/facebook
+[ -f build/deps/github_hashes/facebook/wangle-rev.txt ] || echo "Subproject commit 8b0d5eac61fdf597ee96ff41e8b359766d5814ec" > build/deps/github_hashes/facebook/wangle-rev.txt
+
 cd proxygen
 
 export LDFLAGS="-lunwind"
