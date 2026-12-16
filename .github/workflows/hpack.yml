@@ -28,7 +28,7 @@ jobs:
           ls $OUT
           test -x $OUT/hpack_stateful_fuzz || { echo "no harness binary"; exit 1; }
           mkdir -p corpus
-          timeout 1500 $OUT/hpack_stateful_fuzz -max_total_time=1200 -timeout=20 -rss_limit_mb=4096 -artifact_prefix=$PWD/corpus/ corpus > /tmp/run.log 2>&1; echo "run exit $?"
+          timeout 1500 $OUT/hpack_stateful_fuzz -max_total_time=1200 -timeout=20 -rss_limit_mb=4096 -print_final_stats=1 -artifact_prefix=$PWD/corpus/ corpus > /tmp/run.log 2>&1; echo "run exit $?"; tail -5 /tmp/run.log
           tail -40 /tmp/run.log
           ls -la corpus | head -20
       - name: upload crashes
