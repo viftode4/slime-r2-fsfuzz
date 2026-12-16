@@ -97,21 +97,9 @@ RUN git clone --single-branch https://github.com/google/double-conversion.git do
     ninja && \
     ninja install
 
-# Build and install `fmt` needed by folly
-RUN wget https://github.com/fmtlib/fmt/archive/6.0.0.tar.gz && \
-    tar xzf 6.0.0.tar.gz && \
-    cd fmt-6.0.0 && \
-    export CC=clang && \
-    export CXX=clang++ && \
-    export CXXFLAGS="-stdlib=libc++ -std=c++14" && \
-    mkdir build && \
-    cd build && \
-    cmake -DFMT_TEST=OFF .. && \
-    make -j$(nproc) && \
-    sudo make install && \
-    cd ../.. && \
-    rm -rf fmt-6.0.0
-    
+# fmt 6.0.0 fails under clang 22 libc++ in every std mode tried (char8_t); use the distro fmt.
+RUN apt-get install -y libfmt-dev
+
 # Build and install `gperf` (>= 3.1)
 RUN wget http://ftp.gnu.org/pub/gnu/gperf/gperf-3.1.tar.gz && \
     rm -rf gperf-3.1 | true && \
