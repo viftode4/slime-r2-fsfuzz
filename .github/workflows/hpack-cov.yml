@@ -18,9 +18,13 @@ jobs:
           timeout 4800 python3 infra/helper.py build_fuzzers --sanitizer coverage vis-proxygen-hpack > /tmp/build.log 2>&1 || { rc=$?; echo "coverage build failed rc=$rc"; tail -80 /tmp/build.log; exit 1; }
           ls -la build/out/vis-proxygen-hpack
       - name: replay the saved corpus under coverage and report per-function coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cd oss-fuzz
-          mkdir -p corpus
+          mkdir -p prev && gh run download 49731993336 -R ${{ github.repository }} -n hpack-artifacts -D prev
+          mkdir -p corpus && cp -r prev/oss-fuzz/corpus/. corpus/ 2>/dev/null || cp -r prev/corpus/. corpus/ 2>/dev/null || find prev -type f | head -3
+          ls corpus | wc -l
           OUT=build/out/vis-proxygen-hpack
           LLVM_PROFILE_FILE=/tmp/cov.profraw $OUT/hpack_stateful_fuzz -runs=0 corpus > /tmp/cov-run.log 2>&1 || true
           tail -3 /tmp/cov-run.log || true
