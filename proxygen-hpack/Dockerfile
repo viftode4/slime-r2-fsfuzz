@@ -144,6 +144,11 @@ RUN apt-get install -y \
 # Install patchelf so we can fix path to libunwind
 RUN apt-get install -y patchelf
 
+# proxygen's FindCares uses find_library(cares); make libcares visible under a plain name
+RUN ls -la /usr/lib/x86_64-linux-gnu/libcares* /usr/include/ares.h; \
+    f=$(ls /usr/lib/x86_64-linux-gnu/libcares.so* | head -1); \
+    ln -sf "$(readlink -f "$f")" /usr/local/lib/libcares.so; ldconfig; ls -la /usr/local/lib/libcares.so
+
 # Fetch source and copy over files
 RUN git clone --depth 1 https://github.com/facebook/proxygen.git proxygen
 WORKDIR proxygen
