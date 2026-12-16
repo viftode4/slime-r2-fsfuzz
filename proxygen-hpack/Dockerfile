@@ -155,3 +155,4 @@ RUN git clone --depth 1 https://github.com/facebook/proxygen.git proxygen
 WORKDIR proxygen
 COPY build.sh $SRC/
 COPY hpack_stateful_fuzz.cpp $SRC/
+COPY hpack_roundtrip_fuzz.cpp $SRC/

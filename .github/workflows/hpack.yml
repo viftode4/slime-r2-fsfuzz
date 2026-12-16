@@ -31,6 +31,24 @@ jobs:
           timeout 1500 $OUT/hpack_stateful_fuzz -max_total_time=1200 -timeout=20 -rss_limit_mb=4096 -print_final_stats=1 -print_coverage=1 -artifact_prefix=$PWD/corpus/ corpus > /tmp/run.log 2>&1; echo "run exit $?"; tail -5 /tmp/run.log; grep -E "COVERED_FUNC" /tmp/run.log | head -400 || true
           tail -40 /tmp/run.log
           ls -la corpus | head -20
+      - name: run the round-trip harness (ASan, 15 min)
+        if: success()
+        run: |
+          cd oss-fuzz
+          OUT=build/out/vis-proxygen-hpack
+          test -x $OUT/hpack_roundtrip_fuzz || { echo "no roundtrip binary"; exit 1; }
+          mkdir -p rtcorpus rtcrash
+          timeout 1200 $OUT/hpack_roundtrip_fuzz -max_total_time=900 -timeout=20 -rss_limit_mb=4096 -print_final_stats=1 -artifact_prefix=$PWD/rtcrash/ rtcorpus > /tmp/rt.log 2>&1; echo "rt exit $?"; tail -5 /tmp/rt.log || true
+      - name: upload round-trip crashes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpack-rt-artifacts
+          path: |
+            oss-fuzz/rtcrash
+            oss-fuzz/rtcorpus
+            /tmp/rt.log
+          if-no-files-found: ignore
       - name: upload crashes
         if: always()
         uses: actions/upload-artifact@v4

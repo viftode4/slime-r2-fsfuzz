@@ -22,10 +22,17 @@ mkdir -p $OUT/lib
 cp /usr/lib/x86_64-linux-gnu/libunwind.so.8 $OUT/lib/
 
 cp "$SRC/hpack_stateful_fuzz.cpp" ./fuzzers/hpack_stateful_fuzz.cpp
+cp "$SRC/hpack_roundtrip_fuzz.cpp" ./fuzzers/hpack_roundtrip_fuzz.cpp
 cat >> ./fuzzers/CMakeLists.txt <<'CMAKE_EOF'
 proxygen_add_fuzzer(
   TARGET hpack_stateful_fuzz
   SOURCES hpack_stateful_fuzz.cpp
+  DEPENDS proxygen_http_codec_compress_hpack
+  INCLUDES ${CMAKE_SOURCE_DIR}
+)
+proxygen_add_fuzzer(
+  TARGET hpack_roundtrip_fuzz
+  SOURCES hpack_roundtrip_fuzz.cpp
   DEPENDS proxygen_http_codec_compress_hpack
   INCLUDES ${CMAKE_SOURCE_DIR}
 )
@@ -39,11 +46,11 @@ CMAKE_EOF
 BUILD_DIR=""
 for f in $(find _build -name CMakeCache.txt); do
   d=$(dirname "$f")
-  if cmake --build "$d" --target help 2>/dev/null | grep -q hpack_stateful_fuzz; then BUILD_DIR="$d"; fi
+  if cmake --build "$d" --target help 2>/dev/null | grep -q hpack_roundtrip_fuzz; then BUILD_DIR="$d"; fi
 done
 if [ -z "$BUILD_DIR" ]; then echo "no CMake tree defines hpack_stateful_fuzz"; find _build -name CMakeCache.txt; exit 1; fi
 echo "fuzzer build dir: $BUILD_DIR"
-cmake --build "$BUILD_DIR" --target hpack_stateful_fuzz -j"$(nproc)"
+cmake --build "$BUILD_DIR" --target hpack_stateful_fuzz --target hpack_roundtrip_fuzz -j"$(nproc)"
 
 find ./_build/proxygen/fuzzers -type f -executable -exec patchelf --set-rpath '$ORIGIN/lib' {} \;
 find ./_build/proxygen/fuzzers -type f -executable -exec cp {} $OUT/ \;
