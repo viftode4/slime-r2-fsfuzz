@@ -138,7 +138,8 @@ RUN apt-get install -y \
     zlib1g-dev \
     binutils-dev \
     libsodium-dev \
-    libunwind8-dev
+    libunwind8-dev \
+    libc-ares-dev
 
 # Install patchelf so we can fix path to libunwind
 RUN apt-get install -y patchelf
