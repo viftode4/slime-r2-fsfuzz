@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <folly/io/Cursor.h>
@@ -58,7 +59,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
       // names must be non-empty lowercase tokens for a valid HTTP/2 header
       if (name.empty()) continue;
       for (auto& c : name) if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
-      headers.emplace_back(proxygen::HPACKHeaderName(name), value);
+      headers.emplace_back(proxygen::HPACKHeaderName(name), std::string_view(value));
       want.emplace_back(name, value);
     }
     if (headers.empty()) continue;
