@@ -41,3 +41,44 @@ jobs:
             /tmp/run.log
             /tmp/build.log
           if-no-files-found: ignore
+  cov:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: coverage build of the HPACK harness
+        run: |
+          set -x
+          git clone -q --depth 1 https://github.com/google/oss-fuzz.git oss-fuzz
+          cp -r proxygen-hpack oss-fuzz/projects/vis-proxygen-hpack
+          python3 -m pip install -q pyyaml
+          cd oss-fuzz
+          timeout 3600 python3 infra/helper.py build_image --no-pull vis-proxygen-hpack > /tmp/image.log 2>&1 || { tail -60 /tmp/image.log; exit 1; }
+          timeout 4800 python3 infra/helper.py build_fuzzers --sanitizer coverage vis-proxygen-hpack > /tmp/build.log 2>&1 || { rc=$?; echo "coverage build failed rc=$rc"; tail -80 /tmp/build.log; exit 1; }
+          ls -la build/out/vis-proxygen-hpack
+      - name: replay the saved corpus under coverage and report per-function coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd oss-fuzz
+          mkdir -p prev && gh run download 49731993336 -R ${{ github.repository }} -n hpack-artifacts -D prev
+          mkdir -p corpus && (cp -r prev/oss-fuzz/corpus/. corpus/ 2>/dev/null || cp -r prev/corpus/. corpus/ 2>/dev/null || true)
+          ls corpus | wc -l
+          OUT=build/out/vis-proxygen-hpack
+          LLVM_PROFILE_FILE=/tmp/cov.profraw $OUT/hpack_stateful_fuzz -runs=0 corpus > /tmp/cov-run.log 2>&1 || true
+          tail -3 /tmp/cov-run.log || true
+          P=$(find / -name llvm-profdata -type f 2>/dev/null | head -1); C=$(find / -name llvm-cov -type f 2>/dev/null | head -1)
+          echo "tools: $P $C"
+          "$P" merge -sparse /tmp/cov.profraw -o /tmp/cov.profdata
+          "$C" report $OUT/hpack_stateful_fuzz -instr-profile=/tmp/cov.profdata -ignore-filename-regex='(third-party|/usr/|_build/)' > /tmp/cov-report.txt || true
+          grep -iE "hpack|huffman|TOTAL" /tmp/cov-report.txt | head -60 || true
+      - name: upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hpack-cov
+          path: |
+            /tmp/cov-report.txt
+            /tmp/build.log
+            /tmp/cov-run.log
+          if-no-files-found: ignore
