@@ -1,0 +1,87 @@
+name: r2-fsdelta
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        default: "25"
+      fslist:
+        default: '["ofs","ffs","ntfs","ext2","hfsplus","btrfs","apfs","fat"]'
+      rev:
+        default: "master"
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        fs: ${{ fromJSON(github.event.inputs.fslist) }}
+    env:
+      FS: ${{ matrix.fs }}
+      MINUTES: ${{ github.event.inputs.minutes }}
+      REV: ${{ github.event.inputs.rev }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld btrfs-progs > /dev/null
+      - name: build stock + relaxed r2 (asan)
+        run: |
+          git clone -q https://github.com/radareorg/radare2 r2src
+          cd r2src && git checkout -q "$REV" && git log --oneline -1 | tee ../r2rev.txt && cd ..
+          cp -a r2src r2relaxed
+          python3 -I nochecks.py r2relaxed | tee patch.log
+          export CC=clang CFLAGS="-fsanitize=address,fuzzer-no-link -g -O1 -fno-omit-frame-pointer" LDFLAGS="-fsanitize=address"
+          ( cd r2src     && ./configure --prefix=$HOME/rc >/dev/null 2>&1 && make -j$(nproc) >../bc.log 2>&1 && make install >/dev/null 2>&1 ) || { echo STOCK BUILD FAIL; tail -40 bc.log; exit 1; }
+          ( cd r2relaxed && ./configure --prefix=$HOME/rp >/dev/null 2>&1 && make -j$(nproc) >../bp.log 2>&1 && make install >/dev/null 2>&1 ) || { echo RELAXED BUILD FAIL; tail -40 bp.log; exit 1; }
+      - name: compile harness
+        run: |
+          build(){ PKG_CONFIG_PATH=$1/lib/pkgconfig clang -fsanitize=address,fuzzer -g -O1 fsdelta.c $(PKG_CONFIG_PATH=$1/lib/pkgconfig pkg-config --cflags --libs r_fs r_io r_util r_cons) -Wl,-rpath,$1/lib -o $2; }
+          build $HOME/rp fsdelta_relaxed 2>&1 | tee cc.log
+          build $HOME/rc fsdelta_stock   2>&1 | tee -a cc.log
+          ls -l fsdelta_relaxed fsdelta_stock
+      - name: seeds
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/radareorg/radare2-testbins tb
+          ( cd tb && git sparse-checkout set fs >/dev/null 2>&1 )
+          bash seeds2.sh "$FS" tb/fs bases
+      - name: fuzz relaxed
+        run: |
+          mkdir -p crashes corpus
+          export R2FS_TYPE=$FS R2FS_BASES=bases R2FS_SHOW=1 ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1:abort_on_error=0
+          # seed the corpus with a trivial "no-edit" input per base so libFuzzer starts from valid images
+          for i in $(seq 0 15); do printf "$(printf '\\x%02x' $i)\\x00" > corpus/seed$i; done
+          ./fsdelta_relaxed -fork=4 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 \
+            -max_total_time=$((MINUTES*60)) -max_len=4096 -timeout=25 -rss_limit_mb=2800 \
+            -artifact_prefix=crashes/ corpus > fuzz.log 2>&1 || true
+          echo "== bases =="; grep -a '^BASE\|bases for' fuzz.log | head
+          echo "== crashes =="; ls crashes 2>/dev/null | head -50
+          grep -ah 'ERROR: AddressSanitizer\|SUMMARY: ' fuzz*.log 2>/dev/null | sort | uniq -c | sort -rn | head
+      - name: replay on stock HEAD
+        run: |
+          mkdir -p repro
+          export R2FS_TYPE=$FS R2FS_BASES=bases ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1:abort_on_error=0
+          shopt -s nullglob
+          n=0
+          for c in crashes/*; do
+            [ -f "$c" ] || continue
+            if ! ./fsdelta_stock "$c" > "repro/$(basename "$c").log" 2>&1; then
+              if grep -qa 'ERROR: AddressSanitizer\|runtime error' "repro/$(basename "$c").log"; then
+                cp "$c" "repro/$(basename "$c").input"; n=$((n+1))
+                echo "REPRODUCES ON STOCK: $c"; grep -a 'ERROR: AddressSanitizer\|SUMMARY:\|#[0-9].*fs_\|runtime error' "repro/$(basename "$c").log" | head -8
+              fi
+            fi
+          done
+          echo "stock reproducers: $n"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fsdelta-${{ matrix.fs }}
+          path: |
+            crashes/
+            repro/
+            bases/
+            fuzz.log
+            r2rev.txt
+            patch.log
+            cc.log
+          retention-days: 14
