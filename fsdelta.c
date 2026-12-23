@@ -63,11 +63,12 @@ static int fake_printf(RCons *c, const char *fmt, ...) {
 	va_end (ap);
 	return n;
 }
-static int fake_write(RCons *c, const char *p, int len) {
+static bool fake_write(RCons *c, const void *p, size_t len) {
 	static volatile ut8 sink;
-	int i;
-	for (i = 0; i < len; i++) { sink ^= p[i]; }
-	return len;
+	const ut8 *b = p;
+	size_t i;
+	for (i = 0; i < len; i++) { sink ^= b[i]; }
+	return true;
 }
 static bool on_range(const RFSRange *r, void *u) { return --*(int *)u > 0; }
 
